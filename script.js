@@ -192,12 +192,24 @@ const buildWhatsAppUrl = (message) =>
 
 const getProductImage = (product) => {
   const map = {
+    aren: 'assets/drink-kopi-susu.png',
+    'cappuccino-ice': 'assets/drink-cappuccino.png',
+    latte: 'assets/hero-cup.png',
     americano: 'assets/drink-americano.png',
+    butterscotch: 'assets/drink-kopi-susu.png',
+    kolem: 'assets/drink-citrus.png',
+    hazelnut: 'assets/drink-kopi-susu.png',
+    'salted-caramel': 'assets/drink-kopi-susu.png',
     beryano: 'assets/drink-berry.png',
     'strobery-jump': 'assets/drink-berry.png',
     mixberry: 'assets/drink-berry.png',
-    beriya: 'assets/drink-berry.png',
+    jingga: 'assets/drink-citrus.png',
+    taro: 'assets/drink-taro.png',
+    'red-velvet': 'assets/drink-red-velvet.png',
     'matcha-ori': 'assets/drink-matcha.png',
+    cokelat: 'assets/drink-chocolate.png',
+    yamon: 'assets/drink-citrus.png',
+    beriya: 'assets/drink-berry.png',
     'matcha-caramel': 'assets/drink-matcha.png',
   };
   return map[product.id] || 'assets/drink-kopi-susu.png';
@@ -218,7 +230,7 @@ const createCupVisual = (product, isModal = false) => {
   `;
 };
 
-document.addEventListener('DOMContentLoaded', () => {
+const initApp = () => {
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const hasGsap = typeof window.gsap !== 'undefined';
   const hasScrollTrigger = typeof window.ScrollTrigger !== 'undefined';
@@ -238,32 +250,130 @@ document.addEventListener('DOMContentLoaded', () => {
   const yearEl = document.getElementById('current-year');
   if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 
-  // 1. Lenis Smooth Scroll + GSAP ScrollTrigger Sync
-  let lenis = null;
-  if (hasGsap && hasScrollTrigger) {
-    window.gsap.registerPlugin(window.ScrollTrigger);
+  // 1. Render Katalog lebih dulu agar selalu tampil meski library animasi gagal dimuat
+  const catalogGrid = document.getElementById('catalog-grid');
+  const catalogStatus = document.getElementById('catalog-status');
+  const resetFilterBtn = document.getElementById('reset-filter-btn');
+  const filterBtns = document.querySelectorAll('.filter-btn');
+
+  const allCountEl = document.querySelector('[data-count="all"]');
+  const kopiCountEl = document.querySelector('[data-count="Kopi"]');
+  const nonKopiCountEl = document.querySelector('[data-count="Non-Kopi"]');
+  if (allCountEl) allCountEl.textContent = String(CATALOG_DATA.length);
+  if (kopiCountEl) kopiCountEl.textContent = String(CATALOG_DATA.filter((i) => i.category === 'Kopi').length);
+  if (nonKopiCountEl) nonKopiCountEl.textContent = String(CATALOG_DATA.filter((i) => i.category === 'Non-Kopi').length);
+
+  const animateCardsEntrance = () => {
+    if (!hasGsap || prefersReducedMotion) return;
+    try {
+      window.gsap.fromTo(
+        '.product-card',
+        { y: 26, opacity: 0 },
+        { y: 0, opacity: 1, stagger: 0.035, duration: 0.5, ease: 'power3.out', clearProps: 'transform,opacity' }
+      );
+    } catch (_) {}
+  };
+
+  const renderCatalog = (category, shouldAnimate = false) => {
+    if (!catalogGrid) return;
+
+    const items = category === 'all'
+      ? CATALOG_DATA
+      : CATALOG_DATA.filter((item) => item.category === category);
+
+    if (items.length === 0) {
+      catalogGrid.innerHTML = '';
+      if (catalogStatus) catalogStatus.hidden = false;
+      return;
+    }
+
+    if (catalogStatus) catalogStatus.hidden = true;
+
+    catalogGrid.innerHTML = items
+      .map((item, idx) => {
+        const number = String(idx + 1).padStart(2, '0');
+        return `
+          <button
+            type="button"
+            class="product-card"
+            data-product-id="${item.id}"
+            aria-label="Lihat detail ${item.name}, kategori ${item.category}, harga ${formatRupiah(item.price)}"
+          >
+            <span class="product-card__top">
+              <span class="product-card__index">${number}</span>
+              <span class="product-card__category">${item.category}</span>
+            </span>
+            <span class="product-card__visual">
+              ${createCupVisual(item, false)}
+            </span>
+            <span class="product-card__info">
+              <span class="product-card__name">${item.name}</span>
+              <span class="product-card__footer">
+                <span class="product-card__price">${formatRupiah(item.price)}</span>
+                <span class="product-card__cue">Detail</span>
+              </span>
+            </span>
+          </button>
+        `;
+      })
+      .join('');
+
+    if (shouldAnimate) {
+      animateCardsEntrance();
+    }
+  };
+
+  filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const selected = btn.dataset.filter || 'all';
+      filterBtns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+      renderCatalog(selected, true);
+    });
+  });
+
+  if (resetFilterBtn) {
+    resetFilterBtn.addEventListener('click', () => {
+      const allBtn = document.querySelector('.filter-btn[data-filter="all"]');
+      if (allBtn) allBtn.click();
+    });
   }
 
-  if (hasLenis && !prefersReducedMotion) {
-    lenis = new window.Lenis({
-      duration: 1.15,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-    });
+  renderCatalog('all', false);
 
+  // 2. Lenis Smooth Scroll + GSAP ScrollTrigger Sync
+  let lenis = null;
+  try {
     if (hasGsap && hasScrollTrigger) {
-      lenis.on('scroll', window.ScrollTrigger.update);
-      window.gsap.ticker.add((time) => {
-        lenis.raf(time * 1000);
-      });
-      window.gsap.ticker.lagSmoothing(0);
-    } else {
-      const raf = (time) => {
-        lenis.raf(time);
-        requestAnimationFrame(raf);
-      };
-      requestAnimationFrame(raf);
+      window.gsap.registerPlugin(window.ScrollTrigger);
     }
+
+    if (hasLenis && !prefersReducedMotion) {
+      lenis = new window.Lenis({
+        duration: 1.15,
+        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+        smoothWheel: true,
+      });
+
+      if (hasGsap && hasScrollTrigger) {
+        lenis.on('scroll', window.ScrollTrigger.update);
+        window.gsap.ticker.add((time) => {
+          lenis.raf(time * 1000);
+        });
+        window.gsap.ticker.lagSmoothing(0);
+      } else {
+        const raf = (time) => {
+          lenis.raf(time);
+          requestAnimationFrame(raf);
+        };
+        requestAnimationFrame(raf);
+      }
+    }
+  } catch (_) {
+    lenis = null;
   }
 
   // Smooth anchor scrolling via Lenis when available
@@ -447,97 +557,7 @@ document.addEventListener('DOMContentLoaded', () => {
     );
   }
 
-  // 4. Catalog Render & Category Filtering
-  const catalogGrid = document.getElementById('catalog-grid');
-  const catalogStatus = document.getElementById('catalog-status');
-  const resetFilterBtn = document.getElementById('reset-filter-btn');
-  const filterBtns = document.querySelectorAll('.filter-btn');
-
-  const allCountEl = document.querySelector('[data-count="all"]');
-  const kopiCountEl = document.querySelector('[data-count="Kopi"]');
-  const nonKopiCountEl = document.querySelector('[data-count="Non-Kopi"]');
-  if (allCountEl) allCountEl.textContent = String(CATALOG_DATA.length);
-  if (kopiCountEl) kopiCountEl.textContent = String(CATALOG_DATA.filter((i) => i.category === 'Kopi').length);
-  if (nonKopiCountEl) nonKopiCountEl.textContent = String(CATALOG_DATA.filter((i) => i.category === 'Non-Kopi').length);
-
-  const animateCardsEntrance = () => {
-    if (!hasGsap || prefersReducedMotion) return;
-    window.gsap.fromTo(
-      '.product-card',
-      { y: 26, opacity: 0 },
-      { y: 0, opacity: 1, stagger: 0.035, duration: 0.5, ease: 'power3.out', clearProps: 'transform,opacity' }
-    );
-  };
-
-  const renderCatalog = (category, shouldAnimate = false) => {
-    if (!catalogGrid) return;
-
-    const items = category === 'all'
-      ? CATALOG_DATA
-      : CATALOG_DATA.filter((item) => item.category === category);
-
-    if (items.length === 0) {
-      catalogGrid.innerHTML = '';
-      if (catalogStatus) catalogStatus.hidden = false;
-      return;
-    }
-
-    if (catalogStatus) catalogStatus.hidden = true;
-
-    catalogGrid.innerHTML = items
-      .map((item, idx) => {
-        const number = String(idx + 1).padStart(2, '0');
-        return `
-          <button
-            type="button"
-            class="product-card"
-            data-product-id="${item.id}"
-            aria-label="Lihat detail ${item.name}, kategori ${item.category}, harga ${formatRupiah(item.price)}"
-          >
-            <span class="product-card__top">
-              <span class="product-card__index">${number}</span>
-              <span class="product-card__category">${item.category}</span>
-            </span>
-            <span class="product-card__visual">
-              ${createCupVisual(item, false)}
-            </span>
-            <span class="product-card__info">
-              <span class="product-card__name">${item.name}</span>
-              <span class="product-card__footer">
-                <span class="product-card__price">${formatRupiah(item.price)}</span>
-                <span class="product-card__cue">Detail</span>
-              </span>
-            </span>
-          </button>
-        `;
-      })
-      .join('');
-
-    if (shouldAnimate) {
-      animateCardsEntrance();
-    }
-  };
-
-  filterBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const selected = btn.dataset.filter || 'all';
-      filterBtns.forEach((b) => {
-        const active = b === btn;
-        b.classList.toggle('is-active', active);
-        b.setAttribute('aria-pressed', String(active));
-      });
-      renderCatalog(selected, true);
-    });
-  });
-
-  if (resetFilterBtn) {
-    resetFilterBtn.addEventListener('click', () => {
-      const allBtn = document.querySelector('.filter-btn[data-filter="all"]');
-      if (allBtn) allBtn.click();
-    });
-  }
-
-  renderCatalog('all', false);
+  // 4. ScrollTrigger untuk kartu katalog (jika GSAP tersedia)
 
   if (hasGsap && hasScrollTrigger && !prefersReducedMotion) {
     window.gsap.from('.product-card', {
@@ -740,4 +760,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   });
-});
+};
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initApp);
+} else {
+  initApp();
+}

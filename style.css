@@ -980,6 +980,10 @@ button:disabled {
   opacity: 0.85;
 }
 
+.catalog__status[hidden] {
+  display: none !important;
+}
+
 .catalog__status {
   text-align: center;
   padding: var(--space-2xl) var(--space-md);
